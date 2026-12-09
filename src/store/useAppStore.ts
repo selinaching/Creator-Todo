@@ -81,7 +81,8 @@ function isTask(value: unknown): value is Task {
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      ...createDemoData(),
+      projects: [],
+      tasks: [],
       settings: defaultSettings,
 
       addProject: (input, useTemplate = true) => {
