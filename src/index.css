@@ -317,3 +317,5 @@ nav.safe-bottom{box-shadow:0 14px 38px rgba(77,96,83,.22),0 4px 12px rgba(77,96,
   }
 }
 .stage-style-row input[type=color]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:32px;height:32px;min-width:32px;flex:0 0 32px;padding:0;border:0;background:transparent;border-radius:50%;overflow:hidden;cursor:pointer}.stage-style-row input[type=color]::-webkit-color-swatch-wrapper{padding:0}.stage-style-row input[type=color]::-webkit-color-swatch{border:1px solid #ffffffaa;border-radius:50%}.stage-style-row input[type=color]::-moz-color-swatch{border:1px solid #ffffffaa;border-radius:50%}.stage-style-row .field-input{height:38px;min-height:38px;padding:6px 12px;border-radius:12px;min-width:0}.stage-style-row{gap:12px}
+
+.sync-actions>button{width:100%;min-height:44px;white-space:nowrap;flex-shrink:0}
