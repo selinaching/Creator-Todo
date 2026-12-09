@@ -15,7 +15,13 @@ function snapshot():Snapshot{const {projects,tasks,settings}=useAppStore.getStat
 export function mergeSnapshots(a:Snapshot,b:Snapshot):Snapshot{const deleted={...a.deleted};for(const [id,time] of Object.entries(b.deleted))deleted[id]=Math.max(time,deleted[id]||0)
  const rows=(type:'projects'|'tasks')=>{const map=new Map<string,any>();for(const row of [...a[type],...b[type]]){if(!row.id||!row.updatedAt)throw Error('同步数据缺少版本信息');const old=map.get(row.id);if(!old||row.updatedAt>old.updatedAt||(row.updatedAt===old.updatedAt&&JSON.stringify(row)>JSON.stringify(old)))map.set(row.id,row)}return [...map.values()].filter(r=>!deleted[`${type}:${r.id}`]||Date.parse(r.updatedAt)>deleted[`${type}:${r.id}`])}
  const projects=rows('projects'),ids=new Set(projects.map(p=>p.id));return {projects,tasks:rows('tasks').filter(t=>ids.has(t.projectId)),settings:a.settingsTime>=b.settingsTime?a.settings:b.settings,settingsTime:Math.max(a.settingsTime,b.settingsTime),deleted}}
-async function request(path:string,init:RequestInit={}){if(!config)throw Error('请先配置同步');const response=await fetch(`https://api.github.com${path}`,{...init,headers:{Accept:'application/vnd.github+json',Authorization:`Bearer ${config.token}`,'Content-Type':'application/json',...init.headers}});if(!response.ok)throw Error(response.status===401?'Token 无效或已过期':response.status===403?'权限不足或请求过于频繁':response.status===404?'找不到 Gist，请检查 ID 与权限':`同步失败（${response.status}）`);return response}
+async function networkFetch(url:string, init:RequestInit, stage:string){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000)
+ try {const response=await fetch(url,{...init,signal:controller.signal});return response}
+ catch(error){throw Error(`${stage}${controller.signal.aborted?'超时':'网络连接失败'}。请切换 Wi-Fi/蜂窝网络后重试；本机数据已保留${init.method==='PATCH'||init.method==='POST'?'，云端写入结果需联网后确认':''}`)}
+ finally{clearTimeout(timeout)}
+}
+async function request(path:string,init:RequestInit={}){if(!config)throw Error('请先配置同步');const response=await networkFetch(`https://api.github.com${path}`,{...init,headers:{Accept:'application/vnd.github+json',Authorization:`Bearer ${config.token}`,'Content-Type':'application/json',...init.headers}},init.method==='PATCH'?'上传 GitHub':init.method==='POST'?'创建 GitHub 备份':'读取 GitHub');if(!response.ok)throw Error(response.status===401?'Token 无效或已过期':response.status===403?'权限不足或请求过于频繁':response.status===404?'找不到 Gist，请检查 ID 与权限':`同步失败（${response.status}）`);return response}
 async function read(){
  const response=await request(`/gists/${config!.gist}`),gist=await response.json()
  const file=gist.files?.[FILE]
@@ -26,7 +32,7 @@ async function read(){
   if(url.protocol!=='https:'||url.hostname!=='gist.githubusercontent.com'||url.username||url.password)throw Error('备份下载地址不正确')
   if(file.size>5*1024*1024)throw Error('备份超过 5MB，请先导出本机数据并减少头像大小')
   // Raw Gist receives no token. The file contains ciphertext only.
-  const raw=await fetch(url.href,{cache:'no-store',credentials:'omit'})
+  const raw=await networkFetch(url.href,{cache:'no-store',credentials:'omit'},'下载加密备份')
   if(!raw.ok)throw Error('云端备份下载失败，请稍后重试')
   content=await raw.text()
  }
