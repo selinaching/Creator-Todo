@@ -59,7 +59,7 @@ export function QuickCaptureModal({
     if (!target || !text.trim()) return
     if(!draft.nodes.length || draft.warnings.length){showToast('请补充明确的节点日期，并检查识别提示', 'info');return}
     draft.nodes.forEach(node=>{
-      const existing=tasks.find(t=>t.projectId===target.project.id&&t.taskType===node.taskType&&t.status!=='completed'&&t.status!=='cancelled')
+      const existing=tasks.find(t=>t.projectId===target.project.id&&t.taskType===node.taskType&&(node.taskType!=='other'||t.title===node.title)&&t.status!=='completed'&&t.status!=='cancelled')
       if(existing)updateTask(existing.id,{dueDate:node.dueDate,title:node.title})
       else addTask({...node,projectId:target.project.id,description:'',status:'todo',priority:'normal',startDate:null})
     })
@@ -67,6 +67,14 @@ export function QuickCaptureModal({
     showToast(`已补充到《${target.project.brand} · ${target.project.product}》`, 'success')
     onClose()
     navigate(`/projects/${target.project.id}`)
+  }
+
+  const saveTodo = () => {
+    if(!draft.nodes.length||draft.warnings.length){showToast('请检查日期与事项', 'info');return}
+    let project=projects.find(p=>p.brand==='个人待办'&&p.product==='日常事项')
+    if(!project)project=addProject({brand:'个人待办',product:'日常事项',platform:'douyin',customPrice:0,status:'in_progress',cooperationType:'个人事项',cooperationRequirements:'',notes:'',startDate:null,launchDate:null,color:'#839E7E',schedules:[]},false)
+    draft.nodes.forEach(node=>addTask({...node,projectId:project!.id,description:'',status:'todo',priority:'normal',startDate:null}))
+    onClose();showToast(`已添加 ${draft.nodes.length} 条待办`, 'success')
   }
 
   const createNew = () => {
@@ -122,6 +130,7 @@ export function QuickCaptureModal({
           {draft.warnings.map(w => <p key={w} className="text-sm text-red-700">{w}</p>)}
         </div>}
         {!review && draft.nodes.length>0 && <div className="space-y-1 text-sm">{draft.nodes.map((n,i)=><p key={i}>{n.title} · {n.dueDate}</p>)}<p>平台：{draft.platform==='bilibili'?'B站':draft.platform==='xiaohongshu'?'小红书':draft.platform==='douyin'?'抖音':'待确认'}</p>{draft.warnings.map(w=><p key={w} className="text-amber-800">{w}</p>)}</div>}
+        {!target && !draft.brand && draft.nodes.length>0 && <button type="button" className="btn-primary w-full" onClick={saveTodo}>添加 {draft.nodes.length} 条待办</button>}
         {target && !review && (
           <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5">
             <div className="flex items-start gap-2.5">

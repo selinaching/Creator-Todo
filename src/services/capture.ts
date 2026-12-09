@@ -95,14 +95,19 @@ export function parseCapture(input: string, now = new Date()) {
   const platform: import('../types').Platform | null = /B站|哔哩哔哩|bilibili/i.test(text) ? 'bilibili' : /小红书/.test(text) ? 'xiaohongshu' : /抖音/.test(text) ? 'douyin' : null
   const nodes: { title: string; dueDate: string; taskType: import('../types').TaskType }[] = []
   const warnings: string[] = []
-  const dates = [...text.matchAll(/(?:(\d{4})年)?(\d{1,2})[月\/-](\d{1,2})(?:日|号)?/g)]
+  const dates = [...text.matchAll(/(?:(\d{4})[年\/-])?(\d{1,2})[月\/-](\d{1,2})(?:日|号)?/g)]
   for (let i=0;i<dates.length;i++) {
     const match=dates[i], year=Number(match[1] ?? now.getFullYear()), month=Number(match[2]), day=Number(match[3])
     const date=new Date(year,month-1,day)
     if(date.getMonth()!==month-1||date.getDate()!==day){warnings.push(`日期无效：${match[0]}`);continue}
     const content=text.slice(match.index!+match[0].length, dates[i+1]?.index ?? text.length)
     const keyword=content.match(/修改(?:初稿)?|剪辑|初稿|初版|脚本|大纲|发布|上线/)
-    if(!keyword){warnings.push(`${match[0]}未找到对应任务，请补充脚本、初稿或发布等节点`);continue}
+    if(!keyword){
+      const title=content.split(/排竞/)[0].replace(/^[\s，,。:：]*(?:我|我们)?(?:需要|要|必须|记得|安排|去)?(?:做)?\s*/, '').replace(/(?:然后还有就是|然后还有|然后|还有就是|还有|以及|并且)[\s，,。]*$/, '').replace(/[，,。；;\s]+$/, '').trim()
+      if(title)nodes.push({title,taskType:'other',dueDate:toISODate(date)})
+      else warnings.push(`${match[0]}后面请补充要做的事情`)
+      continue
+    }
     const word=keyword[0],taskType=/修改|剪辑/.test(word)?'editing':/初稿|初版/.test(word)?'first_draft':/脚本|大纲/.test(word)?'script':'launch'
     const title={editing:'修改初稿',first_draft:'提交初稿',script:'完成脚本',launch:'发布视频'}[taskType]
     nodes.push({title,taskType,dueDate:toISODate(date)})
