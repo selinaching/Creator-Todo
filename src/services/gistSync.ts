@@ -22,8 +22,13 @@ async function networkFetch(url:string, init:RequestInit, stage:string){
  finally{clearTimeout(timeout)}
 }
 async function request(path:string,init:RequestInit={}){if(!config)throw Error('请先配置同步');const response=await networkFetch(`https://api.github.com${path}`,{...init,headers:{Accept:'application/vnd.github+json',Authorization:`Bearer ${config.token}`,'Content-Type':'application/json',...init.headers}},init.method==='PATCH'?'上传 GitHub':init.method==='POST'?'创建 GitHub 备份':'读取 GitHub');if(!response.ok)throw Error(response.status===401?'Token 无效或已过期':response.status===403?'权限不足或请求过于频繁':response.status===404?'找不到 Gist，请检查 ID 与权限':`同步失败（${response.status}）`);return response}
+let remoteCache:{config:Config;revision:string;data:Snapshot}|null=null
+function canonical(value:any):string { if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';return JSON.stringify(value) }
+export function sameSnapshot(a:Snapshot,b:Snapshot){return canonical({...a,projects:[...a.projects].sort((x,y)=>x.id.localeCompare(y.id)),tasks:[...a.tasks].sort((x,y)=>x.id.localeCompare(y.id))})===canonical({...b,projects:[...b.projects].sort((x,y)=>x.id.localeCompare(y.id)),tasks:[...b.tasks].sort((x,y)=>x.id.localeCompare(y.id))})}
 async function read(){
  const response=await request(`/gists/${config!.gist}`),gist=await response.json()
+ const revision=gist.history?.[0]?.version
+ if(revision&&remoteCache?.config===config&&remoteCache.revision===revision)return {data:remoteCache.data,revision}
  const file=gist.files?.[FILE]
  if(!file)throw Error('此 Gist 中缺少 CreatorFlow 备份文件，请检查 Gist ID；本机数据未改动')
  let content=file.content
@@ -39,10 +44,32 @@ async function read(){
  useSyncStatus.setState({backupBytes:new TextEncoder().encode(content).byteLength})
  let data:Snapshot
  try{data=await decrypt(content,config!.password)}catch{throw Error('备份无法解密：请检查加密口令，或备份文件是否被修改；本机数据已保留')}
- return {data,revision:gist.history?.[0]?.version}
+ if(revision&&config)remoteCache={config,revision,data}
+ return {data,revision}
 }
 function apply(data:Snapshot){applying=true;try{meta={deleted:data.deleted,settingsTime:data.settingsTime};localStorage.setItem(META,JSON.stringify(meta));useAppStore.setState({projects:data.projects,tasks:data.tasks,settings:data.settings})}finally{applying=false}}
-export async function syncNow(){if(!config||running)return false;running=true;useSyncStatus.setState({busy:true,message:'正在同步…'});try{const remote=await read(),merged=mergeSnapshots(snapshot(),remote.data);const payload=await encrypt(merged,config.password);const latest=await read();if(latest.revision!==remote.revision)throw Error('另一台设备正在修改，请稍后重试');await request(`/gists/${config.gist}`,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:payload}}})});apply(mergeSnapshots(snapshot(),merged));useSyncStatus.setState({message:`已同步 · ${new Date().toLocaleTimeString()}`});return true}catch(error){useSyncStatus.setState({message:error instanceof Error?error.message:'同步失败，本机数据已保留'});return false}finally{running=false;useSyncStatus.setState({busy:false})}}
+export async function syncNow(){
+ if(!config||running)return false
+ clearTimeout(timer);running=true;useSyncStatus.setState({busy:true,message:'正在检查云端更新…'})
+ try{
+  const remote=await read(),merged=mergeSnapshots(snapshot(),remote.data)
+  if(!sameSnapshot(merged,remote.data)){
+   useSyncStatus.setState({message:'正在上传更改…'})
+   const payload=await encrypt(merged,config.password)
+   // Revision check only: do not download/decrypt the raw backup twice.
+   const latest=await (await request(`/gists/${config.gist}`)).json()
+   if(latest.history?.[0]?.version!==remote.revision)throw Error('另一台设备正在修改，请稍后重试')
+   const response=await request(`/gists/${config.gist}`,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:payload}}})})
+   const uploaded=await response.json(),revision=uploaded.history?.[0]?.version
+   remoteCache=revision?{config,revision,data:merged}:null
+  }
+  const current=snapshot(),next=mergeSnapshots(current,merged)
+  if(!sameSnapshot(current,next))apply(next)
+  if(!sameSnapshot(next,merged))timer=setTimeout(()=>void syncNow(),1800)
+  useSyncStatus.setState({message:`已同步 · ${new Date().toLocaleTimeString()}`});return true
+ }catch(error){useSyncStatus.setState({message:error instanceof Error?error.message:'同步失败，本机数据已保留'});return false}
+ finally{running=false;useSyncStatus.setState({busy:false})}
+}
 export async function connectSync(next:Config,createNew:boolean){if(running)throw Error('请等待当前同步完成');if(next.password.length<12 || !next.token.trim())throw Error('请填写 Token，并使用至少 12 位的加密口令');const previous=config;config={...next,token:next.token.trim(),gist:next.gist.trim()};try{if(createNew){const response=await request('/gists',{method:'POST',body:JSON.stringify({public:false,description:'CreatorFlow encrypted backup',files:{[FILE]:{content:await encrypt(snapshot(),next.password)}}})});config.gist=(await response.json()).id}else{if(!/^[a-f0-9]+$/i.test(config.gist))throw Error('请填写有效的 Gist ID');const remote=await read();localStorage.setItem('creatorflow-before-sync',JSON.stringify(snapshot()));apply(mergeSnapshots(snapshot(),remote.data))}localStorage.setItem(CONFIG,JSON.stringify(config));useSyncStatus.setState({connected:true});await syncNow();return config.gist}catch(e){config=previous;throw e}}
 export function disconnectSync(){if(running)throw Error('请等待同步完成');config=null;localStorage.removeItem(CONFIG);useSyncStatus.setState({connected:false,message:'同步已关闭，本机数据保留'})}
 export function currentGist(){return config?.gist??''}
