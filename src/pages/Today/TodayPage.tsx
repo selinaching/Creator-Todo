@@ -90,7 +90,7 @@ export function TodayPage() {
 
   const dayTasks = visibleWeekly.filter((task) => {
     const due = toDate(task.dueDate)
-    return due && isSameDay(due, selectedDay)
+    return task.status !== 'completed' && due && isSameDay(due, selectedDay)
   })
 
   const openProject = (projectId: string) => navigate(`/projects/${projectId}`)

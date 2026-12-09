@@ -63,22 +63,7 @@ export function ProjectsPage() {
 
   return (
     <div className="space-y-5">
-      <section>
-        <h2 className="text-2xl font-bold tracking-tight text-ink-900">广告</h2>
-        <p className="mt-1 text-sm text-ink-500">共 {projects.length} 个广告合作项目</p>
-      </section>
-
       <section className="space-y-3">
-        <div className="relative">
-          <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
-          <input
-            className="field-input pl-10"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索品牌、产品或合作类型"
-          />
-        </div>
-
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <FilterChip active={status === 'all'} onClick={() => setStatus('all')}>
             全部
