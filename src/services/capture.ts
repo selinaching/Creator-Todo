@@ -85,8 +85,8 @@ export function captureTitle(text: string): string {
   return `${clean.slice(0, 32)}…`
 }
 
-export function parseCapture(input: string, now = new Date()) {
-  const text = input.replace(/安客/g, '安克').replace(/排进|排竟/g, '排竞')
+export function parseCapture(input: string, now = new Date(), existingLaunchDate: string | null = null) {
+  const text = input.replace(/([前后])\s*([零〇一二两三四五六七八九十百]+)(?=\s*(?:天|后|和|、|，|,|$))/g, (_,side,number) => {const digits:Record<string,number>={零:0,〇:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};let value=0;if(number.includes('百'))return side+number;if(number.includes('十')){const [a,b]=number.split('十');value=(a?digits[a]:1)*10+(b?digits[b]:0)}else value=digits[number];return side+value}).replace(/安客/g, '安克').replace(/排进|排竟/g, '排竞')
   const known = text.match(/安克|Anker|DJI|大疆|索尼|Sony|绿联|UGREEN/i)
   const brandMatch = text.match(/(?:品牌(?:是|为|：|:)?|然后是|是)([\u4e00-\u9fa5A-Za-z0-9]+?)的/)
   const brand = known?.[0] ?? brandMatch?.[1] ?? ''
@@ -112,8 +112,8 @@ export function parseCapture(input: string, now = new Date()) {
     const title={editing:'修改初稿',first_draft:'提交初稿',script:'完成脚本',launch:'发布视频'}[taskType]
     nodes.push({title,taskType,dueDate:toISODate(date)})
   }
-  const launchDate=nodes.find(n=>n.taskType==='launch')?.dueDate ?? null
-  const exclusion=text.match(/排竞(?:期)?(?:是|为|：|:|\s)*前\s*(\d+)\s*(?:天)?[，,、\s]*后\s*(\d+)/)
+  const launchDate=nodes.find(n=>n.taskType==='launch')?.dueDate ?? existingLaunchDate
+  const exclusion=/排竞/.test(text)?text.match(/前\s*(\d+)\s*(?:天)?[，,、和及与\s]*后\s*(\d+)\s*(?:天)?/):null
   const schedules: import('../types').ScheduleBlock[]=[]
   if(exclusion&&launchDate){const start=new Date(`${launchDate}T12:00:00`),end=new Date(start);start.setDate(start.getDate()-Number(exclusion[1]));end.setDate(end.getDate()+Number(exclusion[2]));schedules.push({id:`schedule-${Date.now()}`,label:'排竞期',startDate:toISODate(start),endDate:toISODate(end),colorIndex:0})}
   else if(/排竞/.test(text))warnings.push(exclusion?'排竞期需要先确认发布日期':'排竞天数未识别，请改为“排竞前7后7”，不会猜测“前期后期”')

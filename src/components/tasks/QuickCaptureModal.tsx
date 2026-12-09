@@ -35,7 +35,11 @@ export function QuickCaptureModal({
     if (open) { setText(initialText); setReview(false) }
   }, [open, initialText])
 
-  const draft = useMemo(() => parseCapture(text), [text])
+  const target = useMemo(
+    () => findCaptureTarget(text, projects, tasks),
+    [text, projects, tasks],
+  )
+  const draft = useMemo(() => parseCapture(text, new Date(), target?.project.launchDate ?? tasks.find(t=>t.projectId===target?.project.id&&t.taskType==='launch')?.dueDate ?? null), [text,target,tasks])
   const updateProject = useAppStore(s=>s.updateProject)
   const updateTask = useAppStore(s=>s.updateTask)
   const [platform,setPlatform] = useState<import('../../types').Platform | ''>('')
@@ -50,14 +54,11 @@ export function QuickCaptureModal({
     onClose(); setReview(false); showToast('合作与节点已保存', 'success'); navigate(`/projects/${project.id}`)
   }
 
-  const target = useMemo(
-    () => findCaptureTarget(text, projects, tasks),
-    [text, projects, tasks],
-  )
+
 
   const appendToProject = () => {
     if (!target || !text.trim()) return
-    if(!draft.nodes.length || draft.warnings.length){showToast('请补充明确的节点日期，并检查识别提示', 'info');return}
+    if((!draft.nodes.length && !draft.schedules.length && !draft.platform) || draft.warnings.length){showToast(draft.warnings[0] || '请填写需要更新的事项或排竞期', 'info');return}
     draft.nodes.forEach(node=>{
       const existing=tasks.find(t=>t.projectId===target.project.id&&t.taskType===node.taskType&&(node.taskType!=='other'||t.title===node.title)&&t.status!=='completed'&&t.status!=='cancelled')
       if(existing)updateTask(existing.id,{dueDate:node.dueDate,title:node.title})
@@ -129,7 +130,7 @@ export function QuickCaptureModal({
           {draft.schedules.map(s => <p key={s.id} className="text-sm">排竞期：{s.startDate} 至 {s.endDate}</p>)}
           {draft.warnings.map(w => <p key={w} className="text-sm text-red-700">{w}</p>)}
         </div>}
-        {!review && draft.nodes.length>0 && <div className="space-y-1 text-sm">{draft.nodes.map((n,i)=><p key={i}>{n.title} · {n.dueDate}</p>)}<p>平台：{draft.platform==='bilibili'?'B站':draft.platform==='xiaohongshu'?'小红书':draft.platform==='douyin'?'抖音':'待确认'}</p>{draft.warnings.map(w=><p key={w} className="text-amber-800">{w}</p>)}</div>}
+        {!review && (draft.nodes.length>0 || draft.schedules.length>0 || draft.warnings.length>0) && <div className="space-y-1 text-sm">{draft.nodes.map((n,i)=><p key={i}>{n.title} · {n.dueDate}</p>)}{draft.schedules.map(s=><p key={s.id}>排竞期：{s.startDate} 至 {s.endDate}</p>)}<p>平台：{draft.platform==='bilibili'?'B站':draft.platform==='xiaohongshu'?'小红书':draft.platform==='douyin'?'抖音':'待确认'}</p>{draft.warnings.map(w=><p key={w} className="text-amber-800">{w}</p>)}</div>}
         {!target && !draft.brand && draft.nodes.length>0 && <button type="button" className="btn-primary w-full" onClick={saveTodo}>添加 {draft.nodes.length} 条待办</button>}
         {target && !review && (
           <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5">
