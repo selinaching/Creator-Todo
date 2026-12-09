@@ -242,7 +242,7 @@ export function SettingsPage() {
       </Section>
 
       <Section title="日历节点名称与颜色" icon={<Palette size={17} />} collapsible defaultOpen={false}>
-        <div className="space-y-4">{STAGE_COLORS.map(base => { const stage = {...base,...settings.stageStyles?.[base.key]}; return <div key={stage.key} className="flex items-center gap-3"><input type="color" aria-label={`${stage.label}颜色`} value={stage.color} onChange={e => updateSettings({stageStyles:{...settings.stageStyles,[stage.key]:{label:stage.label,color:e.target.value}}})}/><input className="field-input" aria-label={`${stage.label}名称`} value={stage.label} onChange={e => updateSettings({stageStyles:{...settings.stageStyles,[stage.key]:{label:e.target.value,color:stage.color}}})}/></div> })}</div>
+        <div className="space-y-4">{STAGE_COLORS.map(base => { const stage = {...base,...settings.stageStyles?.[base.key]}; return <div key={stage.key} className="stage-style-row flex items-center gap-3"><input type="color" aria-label={`${stage.label}颜色`} value={stage.color} onChange={e => updateSettings({stageStyles:{...settings.stageStyles,[stage.key]:{label:stage.label,color:e.target.value}}})}/><input className="field-input" aria-label={`${stage.label}名称`} value={stage.label} onChange={e => updateSettings({stageStyles:{...settings.stageStyles,[stage.key]:{label:e.target.value,color:stage.color}}})}/></div> })}</div>
       </Section>
 
       <Section title="显示设置" icon={<Palette size={17} />} collapsible defaultOpen={false}>
@@ -405,7 +405,7 @@ function ToggleRow({
         aria-label={title}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+          className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
             checked ? 'translate-x-[22px]' : 'translate-x-0.5'
           }`}
         />

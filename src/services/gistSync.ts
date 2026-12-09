@@ -16,7 +16,25 @@ export function mergeSnapshots(a:Snapshot,b:Snapshot):Snapshot{const deleted={..
  const rows=(type:'projects'|'tasks')=>{const map=new Map<string,any>();for(const row of [...a[type],...b[type]]){if(!row.id||!row.updatedAt)throw Error('同步数据缺少版本信息');const old=map.get(row.id);if(!old||row.updatedAt>old.updatedAt||(row.updatedAt===old.updatedAt&&JSON.stringify(row)>JSON.stringify(old)))map.set(row.id,row)}return [...map.values()].filter(r=>!deleted[`${type}:${r.id}`]||Date.parse(r.updatedAt)>deleted[`${type}:${r.id}`])}
  const projects=rows('projects'),ids=new Set(projects.map(p=>p.id));return {projects,tasks:rows('tasks').filter(t=>ids.has(t.projectId)),settings:a.settingsTime>=b.settingsTime?a.settings:b.settings,settingsTime:Math.max(a.settingsTime,b.settingsTime),deleted}}
 async function request(path:string,init:RequestInit={}){if(!config)throw Error('请先配置同步');const response=await fetch(`https://api.github.com${path}`,{...init,headers:{Accept:'application/vnd.github+json',Authorization:`Bearer ${config.token}`,'Content-Type':'application/json',...init.headers}});if(!response.ok)throw Error(response.status===401?'Token 无效或已过期':response.status===403?'权限不足或请求过于频繁':response.status===404?'找不到 Gist，请检查 ID 与权限':`同步失败（${response.status}）`);return response}
-async function read(){const response=await request(`/gists/${config!.gist}`);const gist=await response.json();const file=gist.files?.[FILE];if(!file||file.truncated||typeof file.content!=='string')throw Error('Gist 不是有效的 CreatorFlow 加密备份，或文件过大');return {data:await decrypt(file.content,config!.password),revision:gist.history?.[0]?.version}}
+async function read(){
+ const response=await request(`/gists/${config!.gist}`),gist=await response.json()
+ const file=gist.files?.[FILE]
+ if(!file)throw Error('此 Gist 中缺少 CreatorFlow 备份文件，请检查 Gist ID；本机数据未改动')
+ let content=file.content
+ if(file.truncated||typeof content!=='string'){
+  const url=new URL(file.raw_url)
+  if(url.protocol!=='https:'||url.hostname!=='gist.githubusercontent.com'||url.username||url.password)throw Error('备份下载地址不正确')
+  if(file.size>5*1024*1024)throw Error('备份超过 5MB，请先导出本机数据并减少头像大小')
+  // Raw Gist receives no token. The file contains ciphertext only.
+  const raw=await fetch(url.href,{cache:'no-store',credentials:'omit'})
+  if(!raw.ok)throw Error('云端备份下载失败，请稍后重试')
+  content=await raw.text()
+ }
+ if(typeof content!=='string'||content.length>5*1024*1024)throw Error('备份过大或内容为空')
+ let data:Snapshot
+ try{data=await decrypt(content,config!.password)}catch{throw Error('备份无法解密：请检查加密口令，或备份文件是否被修改；本机数据已保留')}
+ return {data,revision:gist.history?.[0]?.version}
+}
 function apply(data:Snapshot){applying=true;try{meta={deleted:data.deleted,settingsTime:data.settingsTime};localStorage.setItem(META,JSON.stringify(meta));useAppStore.setState({projects:data.projects,tasks:data.tasks,settings:data.settings})}finally{applying=false}}
 export async function syncNow(){if(!config||running)return false;running=true;useSyncStatus.setState({busy:true,message:'正在同步…'});try{const remote=await read(),merged=mergeSnapshots(snapshot(),remote.data);const payload=await encrypt(merged,config.password);const latest=await read();if(latest.revision!==remote.revision)throw Error('另一台设备正在修改，请稍后重试');await request(`/gists/${config.gist}`,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:payload}}})});apply(mergeSnapshots(snapshot(),merged));useSyncStatus.setState({message:`已同步 · ${new Date().toLocaleTimeString()}`});return true}catch(error){useSyncStatus.setState({message:error instanceof Error?error.message:'同步失败，本机数据已保留'});return false}finally{running=false;useSyncStatus.setState({busy:false})}}
 export async function connectSync(next:Config,createNew:boolean){if(running)throw Error('请等待当前同步完成');if(next.password.length<12 || !next.token.trim())throw Error('请填写 Token，并使用至少 12 位的加密口令');const previous=config;config={...next,token:next.token.trim(),gist:next.gist.trim()};try{if(createNew){const response=await request('/gists',{method:'POST',body:JSON.stringify({public:false,description:'CreatorFlow encrypted backup',files:{[FILE]:{content:await encrypt(snapshot(),next.password)}}})});config.gist=(await response.json()).id}else{if(!/^[a-f0-9]+$/i.test(config.gist))throw Error('请填写有效的 Gist ID');const remote=await read();localStorage.setItem('creatorflow-before-sync',JSON.stringify(snapshot()));apply(mergeSnapshots(snapshot(),remote.data))}localStorage.setItem(CONFIG,JSON.stringify(config));useSyncStatus.setState({connected:true});await syncNow();return config.gist}catch(e){config=previous;throw e}}
