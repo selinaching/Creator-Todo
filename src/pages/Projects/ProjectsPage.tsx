@@ -1,3 +1,4 @@
+import { useScrollEdgeFade } from '../../hooks/useScrollEdgeFade'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FolderPlus, Search } from 'lucide-react'
@@ -14,6 +15,7 @@ import { PROJECT_STATUS_LABELS, PROJECT_STATUS_OPTIONS } from '../../types'
 type SortKey = 'updated' | 'launch' | 'brand'
 
 export function ProjectsPage() {
+  const filterRef = useScrollEdgeFade()
   const navigate = useNavigate()
   const { showToast } = useToast()
   const projects = useAppStore((s) => s.projects)
@@ -64,7 +66,7 @@ export function ProjectsPage() {
   return (
     <div className="space-y-5">
       <section className="space-y-3">
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div ref={filterRef} role="region" aria-label="按项目状态筛选" className="sef -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <FilterChip active={status === 'all'} onClick={() => setStatus('all')}>
             全部
           </FilterChip>

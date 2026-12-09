@@ -238,3 +238,81 @@ nav.safe-bottom{box-shadow:0 14px 38px rgba(77,96,83,.22),0 4px 12px rgba(77,96,
 /* Keep a single gutter around upcoming rows instead of three nested paddings. */
 .today-page>.upcoming-section>.card{padding-left:0;padding-right:0;background:transparent!important;border:0!important;border-radius:0;backdrop-filter:none}.upcoming-section>.card>button{padding-left:0;padding-right:0}
 @media(max-width:599px){.today-page>.upcoming-section{padding-inline:12px}.upcoming-section .upcoming-date{width:46px}.upcoming-section>.card>button{gap:10px}input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select,.field-input,.expanding-search input{font-size:16px!important}.expanding-search.expanded input{width:156px}.modal-footer{flex-wrap:wrap}.modal-footer .btn-primary{min-width:0}}
+
+/* 边缘渐隐（Scroll edge fade）：配合 scroll-edge-fade.js。
+   使用 @property 注册 --sef-left / --sef-right 以便在 mask 宽度变化时平滑过渡，不裁切焦点外框，
+   并在任何渐变或纹理背景上都自然透出底层背景。 */
+@property --sef-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sef-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+:where(.sef) {
+  --sef-fade-size: 36px;
+  --sef-duration: 200ms;
+  --sef-dir: right;
+  --sef-start-pos: 0;
+  --sef-end-pos: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--sef-fade-size);
+}
+
+.sef::-webkit-scrollbar {
+  display: none;
+}
+
+.sef:dir(rtl) {
+  --sef-dir: left;
+  --sef-start-pos: 100%;
+  --sef-end-pos: 0;
+}
+
+.sef {
+  -webkit-mask:
+    linear-gradient(#000, #000) no-clip subtract,
+    linear-gradient(to var(--sef-dir), #000, transparent) var(--sef-start-pos) 0 / var(--sef-left) 100% no-repeat no-clip,
+    linear-gradient(to var(--sef-dir), transparent, #000) var(--sef-end-pos) 0 / var(--sef-right) 100% no-repeat no-clip;
+  mask:
+    linear-gradient(#000, #000) no-clip subtract,
+    linear-gradient(to var(--sef-dir), #000, transparent) var(--sef-start-pos) 0 / var(--sef-left) 100% no-repeat no-clip,
+    linear-gradient(to var(--sef-dir), transparent, #000) var(--sef-end-pos) 0 / var(--sef-right) 100% no-repeat no-clip;
+}
+
+.sef.sef-js {
+  transition: --sef-left var(--sef-duration) ease-out, --sef-right var(--sef-duration) ease-out;
+}
+
+@supports (animation-timeline: scroll()) {
+  .sef:not(.sef-js) {
+    animation: sef-reveal-start linear both, sef-hide-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--sef-fade-size), calc(100% - var(--sef-fade-size)) 100%;
+  }
+
+  @keyframes sef-reveal-start {
+    to {
+      --sef-left: var(--sef-fade-size);
+    }
+  }
+
+  @keyframes sef-hide-end {
+    from {
+      --sef-right: var(--sef-fade-size);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sef:not(.sef-force) {
+    animation: none;
+    transition: none;
+  }
+}
