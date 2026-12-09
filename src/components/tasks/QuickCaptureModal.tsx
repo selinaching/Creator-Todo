@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, FilePlus2, Link2, Sparkles } from 'lucide-react'
+import { Modal } from '../ui/Modal'
+import { useToast } from '../ui/Toast'
+import { useAppStore } from '../../store/useAppStore'
+import { parseCapture, captureTitle, findCaptureTarget, mergeHint } from '../../services/capture'
+import { toISODate } from '../../utils'
+
+interface QuickCaptureModalProps {
+  open: boolean
+  mode: 'text' | 'voice'
+  initialText: string
+  onClose: () => void
+  /** 作为新项目录入：交给上层打开新建项目表单并带入文本 */
+  onCreateProject: (text: string) => void
+}
+
+export function QuickCaptureModal({
+  open,
+  mode,
+  initialText,
+  onClose,
+  onCreateProject,
+}: QuickCaptureModalProps) {
+  const navigate = useNavigate()
+  const { showToast } = useToast()
+  const projects = useAppStore((s) => s.projects)
+  const tasks = useAppStore((s) => s.tasks)
+  const addTask = useAppStore((s) => s.addTask)
+  const addProject = useAppStore(s => s.addProject)
+  const parsed = parseCapture('')
+  void parsed
+  const [text, setText] = useState(initialText)
+
+  useEffect(() => {
+    if (open) { setText(initialText); setReview(false) }
+  }, [open, initialText])
+
+  const draft = useMemo(() => parseCapture(text), [text])
+  const [review, setReview] = useState(false)
+  const [brand, setBrand] = useState('')
+  const [product, setProduct] = useState('')
+  const saveParsed = () => {
+    if (!review) { setBrand(draft.brand); setProduct(draft.product); setReview(true); return }
+    if (!brand.trim() || !product.trim() || draft.warnings.length) { showToast('请补充品牌、产品并检查日期', 'info'); return }
+    const project = addProject({ brand, product, platform: 'douyin', customPrice: null, status: 'in_progress', cooperationType: '视频广告', cooperationRequirements: text, notes: '', startDate: toISODate(new Date()), launchDate: draft.launchDate, color: '#5E7892', schedules: draft.schedules }, false)
+    draft.nodes.forEach(node => addTask({ ...node, projectId: project.id, description: '', status: 'todo', priority: 'normal', startDate: null }))
+    onClose(); setReview(false); showToast('合作与节点已保存', 'success'); navigate(`/projects/${project.id}`)
+  }
+
+  const target = useMemo(
+    () => findCaptureTarget(text, projects, tasks),
+    [text, projects, tasks],
+  )
+
+  const appendToProject = () => {
+    if (!target || !text.trim()) return
+    const today = toISODate(new Date())
+    addTask({
+      projectId: target.project.id,
+      title: captureTitle(text),
+      description: '由快速录入补充',
+      taskType: 'other',
+      status: 'todo',
+      priority: 'normal',
+      startDate: today,
+      dueDate: today,
+    })
+    showToast(`已补充到《${target.project.brand} · ${target.project.product}》`, 'success')
+    onClose()
+    navigate(`/projects/${target.project.id}`)
+  }
+
+  const createNew = () => {
+    if (!text.trim()) {
+      showToast('请先输入一条合作记录', 'info')
+      return
+    }
+    onCreateProject(text.trim())
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={mode === 'voice' ? '语音录入' : '文字录入'}
+      size="sm"
+      footer={
+        <>
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="btn-primary" onClick={draft.nodes.length ? saveParsed : createNew}>
+            <FilePlus2 size={15} /> {draft.nodes.length ? (review ? '确认保存合作与节点' : '识别合作与节点') : '作为新项目录入'}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+
+
+        <div>
+          <label className="field-label">
+            {mode === 'voice' ? '合作记录' : '合作记录'}
+          </label>
+          <textarea
+            className="field-input min-h-[88px] resize-y"
+            value={text}
+            onChange={(e) => { setText(e.target.value); setReview(false) }}
+            autoFocus
+            placeholder="例如：DJI Mini 4 Pro 今天要交初稿"
+          />
+
+        </div>
+
+        {review && <div className="space-y-3 rounded-xl bg-slateblue-50 p-3">
+          <p className="text-sm font-semibold">确认识别结果</p>
+          <label className="field-label">品牌<input className="field-input" value={brand} onChange={e => setBrand(e.target.value)} /></label>
+          <label className="field-label">产品<input className="field-input" value={product} onChange={e => setProduct(e.target.value)} /></label>
+          <p className="text-xs text-ink-500">未写年份按今年识别；默认抖音，保存后可编辑平台。修改上方原文可重新识别日期。</p>
+          {draft.nodes.map((n, i) => <p key={i} className="text-sm">{n.title} · {n.dueDate}</p>)}
+          {draft.schedules.map(s => <p key={s.id} className="text-sm">排竞期：{s.startDate} 至 {s.endDate}</p>)}
+          {draft.warnings.map(w => <p key={w} className="text-sm text-red-700">{w}</p>)}
+        </div>}
+        {target && !review && (
+          <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5">
+            <div className="flex items-start gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
+                <Sparkles size={16} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-brand-800">发现匹配的广告</p>
+                <p className="mt-1 text-xs leading-relaxed text-brand-700">{mergeHint(target)}</p>
+              </div>
+            </div>
+            <button type="button" className="btn-primary mt-3 w-full" onClick={appendToProject}>
+              <Link2 size={15} /> 补充到《{target.project.brand} · {target.project.product}》
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={createNew}
+          className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-ink-500 hover:text-brand-600"
+        >
+          识别有误？作为新项目录入 <ArrowRight size={14} />
+        </button>
+      </div>
+    </Modal>
+  )
+}
