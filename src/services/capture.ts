@@ -85,29 +85,32 @@ export function captureTitle(text: string): string {
   return `${clean.slice(0, 32)}…`
 }
 
-export function parseCapture(text: string, now = new Date()) {
-  const brandMatch = text.match(/(?:是|品牌[是为：:]?)[\s]*([\u4e00-\u9fa5A-Za-z0-9]+?)的([^，。！,\s]+)/)
+export function parseCapture(input: string, now = new Date()) {
+  const text = input.replace(/安客/g, '安克').replace(/排进|排竟/g, '排竞')
   const known = text.match(/安克|Anker|DJI|大疆|索尼|Sony|绿联|UGREEN/i)
-  const brand = brandMatch?.[1] ?? known?.[0] ?? ''
-  const product = brandMatch?.[2] ?? ''
+  const brandMatch = text.match(/(?:品牌(?:是|为|：|:)?|然后是|是)([\u4e00-\u9fa5A-Za-z0-9]+?)的/)
+  const brand = known?.[0] ?? brandMatch?.[1] ?? ''
+  const afterBrand = brand ? text.slice(text.toLowerCase().indexOf(brand.toLowerCase()) + brand.length).replace(/^的/, '') : ''
+  const product = afterBrand.split(/是|他|它|需要|要求|广告|然后|[，。,；;]|\d{1,2}月/)[0].trim()
+  const platform: import('../types').Platform | null = /B站|哔哩哔哩|bilibili/i.test(text) ? 'bilibili' : /小红书/.test(text) ? 'xiaohongshu' : /抖音/.test(text) ? 'douyin' : null
   const nodes: { title: string; dueDate: string; taskType: import('../types').TaskType }[] = []
   const warnings: string[] = []
-  for (const match of text.matchAll(/(?:(\d{4})年)?(\d{1,2})[月\/-](\d{1,2})(?:日|号)?([^，。,；;]*)/g)) {
-    const year = Number(match[1] ?? now.getFullYear()), month = Number(match[2]), day = Number(match[3])
-    const date = new Date(year, month - 1, day)
-    if (date.getMonth() !== month - 1 || date.getDate() !== day) { warnings.push(`日期无效：${match[0]}`); continue }
-    const content = match[4]
-    const taskType = /发布|上线/.test(content) ? 'launch' : /初稿|初版/.test(content) ? 'first_draft' : /脚本|大纲/.test(content) ? 'script' : /修改|剪辑/.test(content) ? 'editing' : 'other'
-    const title = { launch: '发布视频', first_draft: '提交初稿', script: '完成脚本', editing: '修改初稿', other: content.trim() || '合作任务' }[taskType]
-    nodes.push({ title, taskType, dueDate: toISODate(date) })
+  const dates = [...text.matchAll(/(?:(\d{4})年)?(\d{1,2})[月\/-](\d{1,2})(?:日|号)?/g)]
+  for (let i=0;i<dates.length;i++) {
+    const match=dates[i], year=Number(match[1] ?? now.getFullYear()), month=Number(match[2]), day=Number(match[3])
+    const date=new Date(year,month-1,day)
+    if(date.getMonth()!==month-1||date.getDate()!==day){warnings.push(`日期无效：${match[0]}`);continue}
+    const content=text.slice(match.index!+match[0].length, dates[i+1]?.index ?? text.length)
+    const keyword=content.match(/修改(?:初稿)?|剪辑|初稿|初版|脚本|大纲|发布|上线/)
+    if(!keyword){warnings.push(`${match[0]}未找到对应任务，请补充脚本、初稿或发布等节点`);continue}
+    const word=keyword[0],taskType=/修改|剪辑/.test(word)?'editing':/初稿|初版/.test(word)?'first_draft':/脚本|大纲/.test(word)?'script':'launch'
+    const title={editing:'修改初稿',first_draft:'提交初稿',script:'完成脚本',launch:'发布视频'}[taskType]
+    nodes.push({title,taskType,dueDate:toISODate(date)})
   }
-  const launchDate = nodes.find(n => n.taskType === 'launch')?.dueDate ?? null
-  const exclusion = text.match(/排竞(?:期)?[：:\s]*前\s*(\d+)\s*(?:天)?[，,、\s]*后\s*(\d+)/)
-  const schedules = []
-  if (exclusion && launchDate) {
-    const start = new Date(`${launchDate}T12:00:00`), end = new Date(start)
-    start.setDate(start.getDate() - Number(exclusion[1])); end.setDate(end.getDate() + Number(exclusion[2]))
-    schedules.push({ id: `schedule-${Date.now()}`, label: '排竞期', startDate: toISODate(start), endDate: toISODate(end), colorIndex: 0 })
-  } else if (exclusion) warnings.push('排竞期需要先确认发布日期')
-  return { brand, product, nodes, launchDate, schedules, warnings }
+  const launchDate=nodes.find(n=>n.taskType==='launch')?.dueDate ?? null
+  const exclusion=text.match(/排竞(?:期)?(?:是|为|：|:|\s)*前\s*(\d+)\s*(?:天)?[，,、\s]*后\s*(\d+)/)
+  const schedules: import('../types').ScheduleBlock[]=[]
+  if(exclusion&&launchDate){const start=new Date(`${launchDate}T12:00:00`),end=new Date(start);start.setDate(start.getDate()-Number(exclusion[1]));end.setDate(end.getDate()+Number(exclusion[2]));schedules.push({id:`schedule-${Date.now()}`,label:'排竞期',startDate:toISODate(start),endDate:toISODate(end),colorIndex:0})}
+  else if(/排竞/.test(text))warnings.push(exclusion?'排竞期需要先确认发布日期':'排竞天数未识别，请改为“排竞前7后7”，不会猜测“前期后期”')
+  return {brand,product,platform,nodes,launchDate,schedules,warnings}
 }

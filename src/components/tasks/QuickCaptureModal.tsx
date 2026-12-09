@@ -4,7 +4,7 @@ import { ArrowRight, FilePlus2, Link2, Sparkles } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/Toast'
 import { useAppStore } from '../../store/useAppStore'
-import { parseCapture, captureTitle, findCaptureTarget, mergeHint } from '../../services/capture'
+import { parseCapture, findCaptureTarget, mergeHint } from '../../services/capture'
 import { toISODate } from '../../utils'
 
 interface QuickCaptureModalProps {
@@ -29,8 +29,6 @@ export function QuickCaptureModal({
   const tasks = useAppStore((s) => s.tasks)
   const addTask = useAppStore((s) => s.addTask)
   const addProject = useAppStore(s => s.addProject)
-  const parsed = parseCapture('')
-  void parsed
   const [text, setText] = useState(initialText)
 
   useEffect(() => {
@@ -38,13 +36,16 @@ export function QuickCaptureModal({
   }, [open, initialText])
 
   const draft = useMemo(() => parseCapture(text), [text])
+  const updateProject = useAppStore(s=>s.updateProject)
+  const updateTask = useAppStore(s=>s.updateTask)
+  const [platform,setPlatform] = useState<import('../../types').Platform | ''>('')
   const [review, setReview] = useState(false)
   const [brand, setBrand] = useState('')
   const [product, setProduct] = useState('')
   const saveParsed = () => {
-    if (!review) { setBrand(draft.brand); setProduct(draft.product); setReview(true); return }
-    if (!brand.trim() || !product.trim() || draft.warnings.length) { showToast('请补充品牌、产品并检查日期', 'info'); return }
-    const project = addProject({ brand, product, platform: 'douyin', customPrice: null, status: 'in_progress', cooperationType: '视频广告', cooperationRequirements: text, notes: '', startDate: toISODate(new Date()), launchDate: draft.launchDate, color: '#5E7892', schedules: draft.schedules }, false)
+    if (!review) { setBrand(draft.brand); setProduct(draft.product); setPlatform(draft.platform ?? ''); setReview(true); return }
+    if (!brand.trim() || !product.trim() || !platform || draft.warnings.length) { showToast('请补充品牌、产品并检查日期', 'info'); return }
+    const project = addProject({ brand, product, platform: platform || 'douyin', customPrice: null, status: 'in_progress', cooperationType: '视频广告', cooperationRequirements: '', notes: '', startDate: toISODate(new Date()), launchDate: draft.launchDate, color: '#5E7892', schedules: draft.schedules }, false)
     draft.nodes.forEach(node => addTask({ ...node, projectId: project.id, description: '', status: 'todo', priority: 'normal', startDate: null }))
     onClose(); setReview(false); showToast('合作与节点已保存', 'success'); navigate(`/projects/${project.id}`)
   }
@@ -56,17 +57,13 @@ export function QuickCaptureModal({
 
   const appendToProject = () => {
     if (!target || !text.trim()) return
-    const today = toISODate(new Date())
-    addTask({
-      projectId: target.project.id,
-      title: captureTitle(text),
-      description: '由快速录入补充',
-      taskType: 'other',
-      status: 'todo',
-      priority: 'normal',
-      startDate: today,
-      dueDate: today,
+    if(!draft.nodes.length || draft.warnings.length){showToast('请补充明确的节点日期，并检查识别提示', 'info');return}
+    draft.nodes.forEach(node=>{
+      const existing=tasks.find(t=>t.projectId===target.project.id&&t.taskType===node.taskType&&t.status!=='completed'&&t.status!=='cancelled')
+      if(existing)updateTask(existing.id,{dueDate:node.dueDate,title:node.title})
+      else addTask({...node,projectId:target.project.id,description:'',status:'todo',priority:'normal',startDate:null})
     })
+    updateProject(target.project.id,{...(draft.platform?{platform:draft.platform}:{}),...(draft.launchDate?{launchDate:draft.launchDate}:{}),...(draft.schedules.length?{schedules:draft.schedules}:{})})
     showToast(`已补充到《${target.project.brand} · ${target.project.product}》`, 'success')
     onClose()
     navigate(`/projects/${target.project.id}`)
@@ -118,11 +115,13 @@ export function QuickCaptureModal({
           <p className="text-sm font-semibold">确认识别结果</p>
           <label className="field-label">品牌<input className="field-input" value={brand} onChange={e => setBrand(e.target.value)} /></label>
           <label className="field-label">产品<input className="field-input" value={product} onChange={e => setProduct(e.target.value)} /></label>
-          <p className="text-xs text-ink-500">未写年份按今年识别；默认抖音，保存后可编辑平台。修改上方原文可重新识别日期。</p>
+          <p className="text-xs text-ink-500">未写年份按今年识别。修改上方原文可重新识别日期。</p>
+          <label className="field-label">平台<select className="field-input" value={platform} onChange={e=>setPlatform(e.target.value as typeof platform)}><option value="">请选择平台</option><option value="douyin">抖音</option><option value="xiaohongshu">小红书</option><option value="bilibili">B站</option></select></label>
           {draft.nodes.map((n, i) => <p key={i} className="text-sm">{n.title} · {n.dueDate}</p>)}
           {draft.schedules.map(s => <p key={s.id} className="text-sm">排竞期：{s.startDate} 至 {s.endDate}</p>)}
           {draft.warnings.map(w => <p key={w} className="text-sm text-red-700">{w}</p>)}
         </div>}
+        {!review && draft.nodes.length>0 && <div className="space-y-1 text-sm">{draft.nodes.map((n,i)=><p key={i}>{n.title} · {n.dueDate}</p>)}<p>平台：{draft.platform==='bilibili'?'B站':draft.platform==='xiaohongshu'?'小红书':draft.platform==='douyin'?'抖音':'待确认'}</p>{draft.warnings.map(w=><p key={w} className="text-amber-800">{w}</p>)}</div>}
         {target && !review && (
           <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5">
             <div className="flex items-start gap-2.5">
