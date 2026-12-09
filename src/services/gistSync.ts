@@ -3,11 +3,11 @@ import { useAppStore } from '../store/useAppStore'
 const FILE = 'creatorflow.encrypted.json', CONFIG = 'creatorflow-sync-device', META = 'creatorflow-sync-meta'
 type Config = { token: string; gist: string; password: string }
 type Snapshot = { projects: any[]; tasks: any[]; settings: any; deleted: Record<string,number>; settingsTime: number }
-export const useSyncStatus = create<{message:string;busy:boolean;connected:boolean}>(()=>({message:'仅保存在此设备',busy:false,connected:false}))
+export const useSyncStatus = create<{message:string;busy:boolean;connected:boolean;backupBytes?:number}>(()=>({message:'仅保存在此设备',busy:false,connected:false}))
 let config:Config|null=null, applying=false, timer:ReturnType<typeof setTimeout>, running=false
 let meta:{deleted:Record<string,number>;settingsTime:number} = {deleted:{},settingsTime:0}
 const bytes=(s:string)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
-const b64=(b:Uint8Array)=>btoa(Array.from(b,c=>String.fromCharCode(c)).join(''))
+const b64=(b:Uint8Array)=>{let text='';for(let i=0;i<b.length;i+=32768)text+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(text)}
 async function key(password:string,salt:Uint8Array){const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(salt).buffer,iterations:210000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 export async function encrypt(value:Snapshot,password:string){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(password,salt),new TextEncoder().encode(JSON.stringify(value)));return JSON.stringify({version:1,salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(data))})}
 export async function decrypt(value:string,password:string):Promise<Snapshot>{const envelope=JSON.parse(value);if(envelope.version!==1)throw Error('不支持的同步格式');const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(envelope.iv)},await key(password,bytes(envelope.salt)),bytes(envelope.data));const data=JSON.parse(new TextDecoder().decode(raw));if(!Array.isArray(data.projects)||!Array.isArray(data.tasks)||!data.settings||!data.deleted)throw Error('云端数据格式不正确');return data}
@@ -30,13 +30,13 @@ async function read(){
  if(file.truncated||typeof content!=='string'){
   const url=new URL(file.raw_url)
   if(url.protocol!=='https:'||url.hostname!=='gist.githubusercontent.com'||url.username||url.password)throw Error('备份下载地址不正确')
-  if(file.size>5*1024*1024)throw Error('备份超过 5MB，请先导出本机数据并减少头像大小')
   // Raw Gist receives no token. The file contains ciphertext only.
   const raw=await networkFetch(url.href,{cache:'no-store',credentials:'omit'},'下载加密备份')
   if(!raw.ok)throw Error('云端备份下载失败，请稍后重试')
   content=await raw.text()
  }
- if(typeof content!=='string'||content.length>5*1024*1024)throw Error('备份过大或内容为空')
+ if(typeof content!=='string'||!content.trim())throw Error('备份内容为空')
+ useSyncStatus.setState({backupBytes:new TextEncoder().encode(content).byteLength})
  let data:Snapshot
  try{data=await decrypt(content,config!.password)}catch{throw Error('备份无法解密：请检查加密口令，或备份文件是否被修改；本机数据已保留')}
  return {data,revision:gist.history?.[0]?.version}
