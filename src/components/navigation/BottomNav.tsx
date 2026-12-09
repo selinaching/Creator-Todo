@@ -1,3 +1,4 @@
+import { startSpeech } from '../../services/speech'
 import { ListeningPanel } from '../voice/ListeningPanel'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { NavLink } from 'react-router-dom'
@@ -8,7 +9,7 @@ interface BottomNavProps {
   /** 短按 ➕：文字录入 */
   onQuickEntry: () => void
   /** 长按 ➕ 松开：语音录入结束（cancelled 表示上滑取消） */
-  onVoiceComplete: (durationSeconds: number, cancelled: boolean) => void
+  onVoiceComplete: (durationSeconds: number, cancelled: boolean, text?: string, error?: string) => void
 }
 
 type Phase = 'idle' | 'pending' | 'recording'
@@ -48,6 +49,8 @@ function formatDuration(seconds: number): string {
 }
 
 export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
+  const speech = useRef<ReturnType<typeof startSpeech> | null>(null)
+  const [processing, setProcessing] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
   const [seconds, setSeconds] = useState(0)
   const phaseRef = useRef<Phase>('idle')
@@ -62,6 +65,7 @@ export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
 
   useEffect(() => {
     return () => {
+      speech.current?.cancel()
       if (longPressTimer.current !== null) window.clearTimeout(longPressTimer.current)
       if (tickTimer.current !== null) window.clearInterval(tickTimer.current)
     }
@@ -86,7 +90,7 @@ export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
   }
 
   const handleDown = (e: PointerEvent<HTMLButtonElement>) => {
-    if (phaseRef.current !== 'idle') return
+    if (phaseRef.current !== 'idle' || processing) return
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -96,6 +100,7 @@ export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
     setPhase('pending')
     phaseRef.current = 'pending'
     longPressTimer.current = window.setTimeout(() => {
+      try { speech.current = startSpeech() } catch(error) { reset(); onVoiceComplete(0, false, '', error instanceof Error ? error.message : '无法启动语音识别'); return }
       setPhase('recording')
       phaseRef.current = 'recording'
       startedAtRef.current = Date.now()
@@ -110,6 +115,7 @@ export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
     if (phaseRef.current !== 'recording') return
     if (startYRef.current - e.clientY > 72) {
       const sec = Math.floor((Date.now() - startedAtRef.current) / 1000)
+      speech.current?.cancel(); speech.current=null
       reset()
       onVoiceComplete(sec, true)
     }
@@ -123,14 +129,16 @@ export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
     }
     if (phaseRef.current === 'recording') {
       const sec = Math.floor((Date.now() - startedAtRef.current) / 1000)
-      reset()
-      onVoiceComplete(sec, false)
+      const session=speech.current; speech.current=null
+      reset(); setProcessing(true)
+      void session?.stop().then(text=>onVoiceComplete(sec,false,text)).catch(error=>onVoiceComplete(sec,false,'',error.message)).finally(()=>setProcessing(false))
     }
   }
 
   const handleCancel = () => {
     if (phaseRef.current === 'recording') {
       const sec = Math.floor((Date.now() - startedAtRef.current) / 1000)
+      speech.current?.cancel(); speech.current=null
       reset()
       onVoiceComplete(sec, true)
     } else {
@@ -152,6 +160,7 @@ export function BottomNav({ onQuickEntry, onVoiceComplete }: BottomNavProps) {
 
         <button
           type="button"
+          disabled={processing}
           onPointerDown={handleDown}
           onPointerMove={handleMove}
           onPointerUp={handleUp}

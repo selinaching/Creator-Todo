@@ -39,17 +39,14 @@ export function AppLayout() {
     setCapture({ mode: 'text', initialText: '' })
   }
 
-  const handleVoiceComplete = (durationSeconds: number, cancelled: boolean) => {
+  const handleVoiceComplete = (durationSeconds: number, cancelled: boolean, text = '', error?: string) => {
     if (cancelled) {
       showToast('已取消录音，未记录任何内容', 'info')
       return
     }
-    if (durationSeconds < 1) {
-      showToast('录音时间太短，请长按后说话', 'info')
-      return
-    }
-    showToast('语音转文字尚未接通，请输入合作记录', 'info')
-    setCapture({ mode: 'voice', initialText: '' })
+    if(error) { showToast(error, 'info'); setCapture({mode:'text',initialText:''}); return }
+    if(!text.trim()) {showToast('未识别到文字，请重试或使用键盘听写', 'info'); return}
+    setCapture({ mode: 'voice', initialText: text })
   }
 
   return (
