@@ -320,3 +320,5 @@ nav.safe-bottom{box-shadow:0 14px 38px rgba(77,96,83,.22),0 4px 12px rgba(77,96,
 
 .sync-actions>button{width:100%;min-height:44px;white-space:nowrap;flex-shrink:0}
 .project-drag-handle{width:28px;min-height:44px;touch-action:none;cursor:grab;color:#8a9f85}
+[data-sort-id]{height:76px;box-sizing:border-box;position:relative;will-change:transform}.drag-lift{z-index:5;background:#fffffff0;box-shadow:0 8px 24px #52674e26;border-radius:16px}.project-drag-handle{touch-action:none;user-select:none;min-width:28px}.project-drag-handle:focus-visible{outline:2px solid #839E7E;border-radius:6px}
+.project-drag-handle{min-width:44px;width:44px;height:44px}

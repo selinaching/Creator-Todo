@@ -113,6 +113,8 @@ const ROW_BOTTOM_PAD = 4
 
 export function CalendarPage() {
   const settings = useAppStore(s => s.settings)
+  const templateTitles = settings.templateTitles
+  const taskColor=(task:Task)=>{const index=templateTitles.indexOf(task.title);return settings.stageStyles?.['title:'+task.title]?.color ?? (index>=0?STAGE_COLORS[index % STAGE_COLORS.length].color:settings.stageStyles?.[stageColorOf(task.taskType,task.title).key]?.color ?? colorOf(task))}
   const stages = STAGE_COLORS.map(stage => ({...stage,...settings.stageStyles?.[stage.key]}))
   const navigate = useNavigate()
   const { showToast } = useToast()
@@ -202,7 +204,7 @@ export function CalendarPage() {
   /** 左时间点 + 右卡片的日程条目 */
   const renderAgendaItem = (task: Task, index: number) => {
     const base = stageColorOf(task.taskType, task.title)
-    const stage = {...base,...settings.stageStyles?.[base.key]}
+    const stage = {...base,...settings.stageStyles?.[base.key],...settings.stageStyles?.['title:'+task.title],color:taskColor(task)}
     const project = projects.find((p) => p.id === task.projectId)
     const time = task.dueDate ? fmt(task.dueDate, 'HH:mm') : ''
     const displayTime = time && time !== '00:00' ? time : `${String(9 + index).padStart(2, '0')}:00`
@@ -354,7 +356,7 @@ export function CalendarPage() {
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-600">
                 <Clock3 size={13} className="text-slateblue-600" /> 节点
               </span>
-              {stages.filter((stage) => stage.key !== 'other').map((stage) => (
+              {templateTitles.map((title,index)=>({key:title,label:title,description:title,color:settings.stageStyles?.['title:'+title]?.color ?? STAGE_COLORS[index % STAGE_COLORS.length].color})).map((stage) => (
                 <span
                   key={stage.key}
                   className="calendar-legend-item inline-flex items-center gap-1.5 text-xs text-ink-600"
@@ -417,7 +419,7 @@ export function CalendarPage() {
                               <span
                                 key={task.id}
                                 className="h-1.5 w-1.5 rounded-full"
-                                style={{ backgroundColor: settings.stageStyles?.[stageColorOf(task.taskType, task.title).key]?.color ?? colorOf(task) }}
+                                style={{ backgroundColor: taskColor(task) }}
                                 title={`${task.title} · ${settings.stageStyles?.[stageColorOf(task.taskType, task.title).key]?.label ?? stageColorOf(task.taskType, task.title).label}`}
                               />
                             ))}

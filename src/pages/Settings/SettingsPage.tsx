@@ -184,10 +184,11 @@ export function SettingsPage() {
         </button>
       </Section>
 
-      <Section title="任务节点模板" icon={<ListChecks size={17} />} collapsible defaultOpen={false}>
+      <Section title="任务节点与颜色" icon={<ListChecks size={17} />} collapsible defaultOpen={false}>
         <div className="space-y-2 py-2">
           {settings.templateTitles.map((title, index) => (
-            <div key={index} className="flex items-center gap-2">
+            <div key={index} className="stage-style-row flex items-center gap-2">
+              <input type="color" aria-label={`${title}颜色`} value={settings.stageStyles?.['title:'+title]?.color ?? STAGE_COLORS[index % STAGE_COLORS.length].color} onChange={e=>updateSettings({stageStyles:{...settings.stageStyles,['title:'+title]:{label:title,color:e.target.value}}})}/>
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-[11px] font-semibold text-brand-600">
                 {index + 1}
               </span>
@@ -197,7 +198,8 @@ export function SettingsPage() {
                 onChange={(e) => {
                   const next = [...settings.templateTitles]
                   next[index] = e.target.value
-                  updateSettings({ templateTitles: next })
+                  const style=settings.stageStyles?.['title:'+title]
+                  updateSettings({ templateTitles: next, ...(style?{stageStyles:{...settings.stageStyles,['title:'+e.target.value]:{...style,label:e.target.value}}}:{}) })
                 }}
                 placeholder={`节点 ${index + 1}`}
                 aria-label={`任务节点 ${index + 1}`}
@@ -239,10 +241,6 @@ export function SettingsPage() {
             <RotateCcw size={14} /> 恢复默认
           </button>
         </div>
-      </Section>
-
-      <Section title="日历节点名称与颜色" icon={<Palette size={17} />} collapsible defaultOpen={false}>
-        <div className="space-y-4">{STAGE_COLORS.map(base => { const stage = {...base,...settings.stageStyles?.[base.key]}; return <div key={stage.key} className="stage-style-row flex items-center gap-3"><input type="color" aria-label={`${stage.label}颜色`} value={stage.color} onChange={e => updateSettings({stageStyles:{...settings.stageStyles,[stage.key]:{label:stage.label,color:e.target.value}}})}/><input className="field-input" aria-label={`${stage.label}名称`} value={stage.label} onChange={e => updateSettings({stageStyles:{...settings.stageStyles,[stage.key]:{label:e.target.value,color:stage.color}}})}/></div> })}</div>
       </Section>
 
       <Section title="显示设置" icon={<Palette size={17} />} collapsible defaultOpen={false}>

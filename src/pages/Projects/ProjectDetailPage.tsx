@@ -1,3 +1,4 @@
+import { DragHandle } from '../../components/tasks/DragHandle'
 import { useState, useRef } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Clock3, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -55,12 +56,11 @@ export function ProjectDetailPage() {
   const updateProject = useAppStore((s) => s.updateProject)
   const deleteProject = useAppStore((s) => s.deleteProject)
 
+  const reorderTasks=useAppStore(s=>s.reorderTasks)
   const moveTask=(from:string|null,to:string)=>{
     const list=orderedTasks(tasks.filter(t=>t.projectId===id)),a=list.findIndex(t=>t.id===from),b=list.findIndex(t=>t.id===to)
     if(a<0||b<0||a===b)return
-    const positions=new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-sort-id]'),el=>[el.dataset.sortId!,el.getBoundingClientRect().top]))
-    list.splice(b,0,list.splice(a,1)[0]);list.forEach((t,i)=>updateTask(t.id,{sortOrder:i}))
-    requestAnimationFrame(()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;document.querySelectorAll<HTMLElement>('[data-sort-id]').forEach(el=>{const old=positions.get(el.dataset.sortId!);if(old!==undefined)el.animate([{transform:`translateY(${old-el.getBoundingClientRect().top}px)`},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.16,1,.3,1)'})})})
+    list.splice(b,0,list.splice(a,1)[0]);reorderTasks(list.map(t=>t.id))
   }
   const [taskModal, setTaskModal] = useState<TaskModal>(null)
   const [deletingTask, setDeletingTask] = useState<Task | null>(null)
@@ -211,7 +211,7 @@ export function ProjectDetailPage() {
                   </span>
                 )}
                 <div className="flex shrink-0 gap-0.5">
-                  <button type="button" draggable className="project-drag-handle" aria-label={`拖动排序${task.title}`} onDragStart={()=>{dragId.current=task.id}} onPointerDown={e=>{if(e.pointerType==='mouse')return;dragId.current=task.id;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>{if(e.pointerType==='mouse')return;const hit=document.elementsFromPoint(e.clientX,e.clientY).map(el=>el.closest<HTMLElement>('[data-sort-id]')).find(Boolean);if(hit)moveTask(dragId.current,hit.dataset.sortId!)}} onKeyDown={e=>{if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;e.preventDefault();const i=projectTasks.findIndex(t=>t.id===task.id),other=projectTasks[i+(e.key==='ArrowUp'?-1:1)];if(other)moveTask(task.id,other.id)}}>⠿</button>
+                  <DragHandle id={task.id} label={task.title} onMove={moveTask} />
                   <button
                     type="button"
                     className="rounded-lg p-1.5 text-ink-400 hover:bg-brand-50 hover:text-brand-600"

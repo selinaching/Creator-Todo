@@ -46,6 +46,7 @@ interface AppState {
   updateTask: (id: string, patch: Partial<Task>) => void
   toggleTaskComplete: (id: string) => void
   deleteTask: (id: string) => void
+  reorderTasks: (ids: string[]) => void
 
   updateSettings: (patch: Partial<Settings>) => void
   setDateFormat: (format: DateFormat) => void
@@ -192,6 +193,7 @@ export const useAppStore = create<AppState>()(
         }
       },
 
+      reorderTasks: (ids) => {const order=new Map(ids.map((id,index)=>[id,index]));const ts=stamp();set(state=>({tasks:state.tasks.map(task=>order.has(task.id)?{...task,sortOrder:order.get(task.id),updatedAt:ts}:task)}))},
       deleteTask: (id) =>
         set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) })),
 
