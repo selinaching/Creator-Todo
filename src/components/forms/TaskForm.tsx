@@ -1,7 +1,6 @@
-import { DateField } from '../ui/DateField'
+import { DateRangeField } from '../ui/DateRangeField'
 import { useState } from 'react'
-import type { Task, TaskInput, TaskType } from '../../types'
-import { TASK_TYPE_LABELS, TASK_TYPE_OPTIONS } from '../../types'
+import type { Task, TaskInput } from '../../types'
 
 interface TaskFormProps {
   projectId: string
@@ -56,37 +55,11 @@ export function TaskForm({ projectId, initial, onSubmit, onCancel }: TaskFormPro
       </div>
 
       <div>
-        <label className="field-label">任务类型</label>
-        <select
-          className="field-input"
-          value={form.taskType}
-          onChange={(e) => set('taskType', e.target.value as TaskType)}
-        >
-          {TASK_TYPE_OPTIONS.map((t) => (
-            <option key={t} value={t}>
-              {TASK_TYPE_LABELS[t]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="field-label">开始日期</label>
-          <DateField
-            className="field-input"
-            value={form.startDate ?? ''}
-            onChange={(e) => set('startDate', e.target.value || null)}
-          />
-        </div>
-        <div>
-          <label className="field-label">截止日期</label>
-          <DateField
-            className="field-input"
-            value={form.dueDate ?? ''}
-            onChange={(e) => set('dueDate', e.target.value || null)}
-          />
-        </div>
+        <label className="field-label">任务日期 · 开始 / 截止</label>
+        <DateRangeField title="任务日期" endLabel="截止日期" start={form.startDate ?? ''} end={form.dueDate ?? ''} onChange={(startDate,dueDate) => {
+          setForm(prev => ({...prev,startDate:startDate||null,dueDate:dueDate||null}))
+          setErrors(prev => ({...prev,dates:undefined}))
+        }} />
       </div>
       {errors.dates && <p className="-mt-2 text-xs text-rose-600">{errors.dates}</p>}
 
