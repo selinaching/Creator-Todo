@@ -85,7 +85,7 @@ export function captureTitle(text: string): string {
   return `${clean.slice(0, 32)}…`
 }
 
-export function parseCapture(input: string, now = new Date(), existingLaunchDate: string | null = null) {
+export function parseCapture(input: string, now = new Date(), existingLaunchDate: string | null = null, templateTitles: string[] = []) {
   const text = input.replace(/([前后])\s*([零〇一二两三四五六七八九十百]+)(?=\s*(?:天|后|和|、|，|,|$))/g, (_,side,number) => {const digits:Record<string,number>={零:0,〇:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};let value=0;if(number.includes('百'))return side+number;if(number.includes('十')){const [a,b]=number.split('十');value=(a?digits[a]:1)*10+(b?digits[b]:0)}else value=digits[number];return side+value}).replace(/安客/g, '安克').replace(/排进|排竟/g, '排竞')
   const known = text.match(/安克|Anker|DJI|大疆|索尼|Sony|绿联|UGREEN/i)
   const brandMatch = text.match(/(?:品牌(?:是|为|：|:)?|然后是|是)([\u4e00-\u9fa5A-Za-z0-9]+?)的/)
@@ -100,15 +100,27 @@ export function parseCapture(input: string, now = new Date(), existingLaunchDate
     const match=dates[i], year=Number(match[1] ?? now.getFullYear()), month=Number(match[2]), day=Number(match[3])
     const date=new Date(year,month-1,day)
     if(date.getMonth()!==month-1||date.getDate()!==day){warnings.push(`日期无效：${match[0]}`);continue}
-    const content=text.slice(match.index!+match[0].length, dates[i+1]?.index ?? text.length)
-    const keyword=content.match(/修改(?:初稿)?|剪辑|初稿|初版|脚本|大纲|发布|上线/)
+    const after=text.slice(match.index!+match[0].length, dates[i+1]?.index ?? text.length)
+    const before=text.slice(i?dates[i-1].index!+dates[i-1][0].length:0,match.index)
+    const names=[...templateTitles].sort((a,b)=>b.length-a.length)
+    const candidates=names.map(title=>({title,alias:title.replace(/^(?:完成|提交|上传|写|制作)/,'').replace(/(?:成功|任务)$/,'')})).filter(x=>x.alias.length>=2)
+    const customBefore=candidates.find(x=>before.endsWith(x.title)||new RegExp(x.alias+'(?:这个任务|任务)?(?:是|我|打算|需要|要|在|于|必须|\\s)+$').test(before))
+    const prior=[...before.matchAll(/修改(?:初稿)?|剪辑|初稿|初版|终稿|脚本|大纲|发布|上线/g)].pop()
+    const prefix=customBefore?customBefore.title:prior&&/^(?:是|我|打算|需要|要|在|于|必须|\s)+$/.test(before.slice(prior.index!+prior[0].length))?prior[0]:''
+    const content=prefix || after.split(/所以|然后|[，,。；;]/)[0]
+    const custom=customBefore??candidates.find(x=>content.includes(x.title)||content.includes(x.alias))
+    if(custom){
+      const taskType:import('../types').TaskType=/发布|上线/.test(custom.title)?'launch':/初稿|初版/.test(custom.title)?'first_draft':/脚本/.test(custom.title)?'script':'other'
+      nodes.push({title:custom.title,taskType,dueDate:toISODate(date)});continue
+    }
+    const keyword=content.match(/修改(?:初稿)?|剪辑|初稿|初版|终稿|脚本|大纲|发布|上线|发了/)
     if(!keyword){
       const title=content.split(/排竞/)[0].replace(/^[\s，,。:：]*(?:我|我们)?(?:需要|要|必须|记得|安排|去)?(?:做)?\s*/, '').replace(/(?:然后还有就是|然后还有|然后|还有就是|还有|以及|并且)[\s，,。]*$/, '').replace(/[，,。；;\s]+$/, '').trim()
       if(title)nodes.push({title,taskType:'other',dueDate:toISODate(date)})
       else warnings.push(`${match[0]}后面请补充要做的事情`)
       continue
     }
-    const word=keyword[0],taskType=/修改|剪辑/.test(word)?'editing':/初稿|初版/.test(word)?'first_draft':/脚本|大纲/.test(word)?'script':'launch'
+    const word=keyword[0],taskType=/修改|剪辑/.test(word)?'editing':/初稿|初版|终稿/.test(word)?'first_draft':/脚本|大纲/.test(word)?'script':'launch'
     const title={editing:'修改初稿',first_draft:'提交初稿',script:'完成脚本',launch:'发布视频'}[taskType]
     nodes.push({title,taskType,dueDate:toISODate(date)})
   }

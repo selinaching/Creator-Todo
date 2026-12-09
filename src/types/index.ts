@@ -58,6 +58,7 @@ export interface Project {
 }
 
 export interface Task {
+  sortOrder?: number
   id: string
   projectId: string
   title: string

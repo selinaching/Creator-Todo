@@ -39,7 +39,8 @@ export function QuickCaptureModal({
     () => findCaptureTarget(text, projects, tasks),
     [text, projects, tasks],
   )
-  const draft = useMemo(() => parseCapture(text, new Date(), target?.project.launchDate ?? tasks.find(t=>t.projectId===target?.project.id&&t.taskType==='launch')?.dueDate ?? null), [text,target,tasks])
+  const templateTitles=useAppStore(s=>s.settings.templateTitles)
+  const draft = useMemo(() => parseCapture(text, new Date(), target?.project.launchDate ?? tasks.find(t=>t.projectId===target?.project.id&&t.taskType==='launch')?.dueDate ?? null, templateTitles), [text,target,tasks,templateTitles])
   const updateProject = useAppStore(s=>s.updateProject)
   const updateTask = useAppStore(s=>s.updateTask)
   const [platform,setPlatform] = useState<import('../../types').Platform | ''>('')
@@ -60,7 +61,7 @@ export function QuickCaptureModal({
     if (!target || !text.trim()) return
     if((!draft.nodes.length && !draft.schedules.length && !draft.platform) || draft.warnings.length){showToast(draft.warnings[0] || '请填写需要更新的事项或排竞期', 'info');return}
     draft.nodes.forEach(node=>{
-      const existing=tasks.find(t=>t.projectId===target.project.id&&t.taskType===node.taskType&&(node.taskType!=='other'||t.title===node.title)&&t.status!=='completed'&&t.status!=='cancelled')
+      const existing=tasks.find(t=>t.projectId===target.project.id&&t.title===node.title&&t.status!=='completed'&&t.status!=='cancelled')
       if(existing)updateTask(existing.id,{dueDate:node.dueDate,title:node.title})
       else addTask({...node,projectId:target.project.id,description:'',status:'todo',priority:'normal',startDate:null})
     })
